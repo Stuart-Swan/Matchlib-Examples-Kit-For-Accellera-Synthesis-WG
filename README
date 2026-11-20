@@ -20,6 +20,7 @@ matchlib_examples/examples - Matchlib examples. Each example includes a README f
 matchlib_examples/doc      - Matchlib examples documentation.
 matchlib_examples/doc/matchlib_training.pdf   - Detailed Matchlib training slides.
 matchlib_examples/doc/matchlib_reference_manual.pdf   - Matchlib reference manual.
+matchlib_examples/doc/HLS_Scheduling_Contract_for_Architects.pdf   - Slides introducing HLS scheduling contract.
 
 ac_simutils-master         - AC Simulation utilities downloaded from github
 ac_types-master	           - AC Types downloaded from github
@@ -124,6 +125,10 @@ https://hls.academy/topics/systemc-modeling/nvidia-high-level-synthesis-in-agile
 
 Introductory Slides from NVidia Research on Matchlib:
 https://eri-summit.darpa.mil/docs/Khailany_Brucek_CRAFT_Final.pdf
+
+Two Youtube videos are available that provide tutorials on the HLS scheduling contract and throughput-accurate modeling:
+https://www.youtube.com/watch?v=suH1zyDkWK0
+https://www.youtube.com/watch?v=ts3FlRT51Kw
 
 Free IEEE SystemC LRM download:
 https://ieeexplore.ieee.org/document/10246125
