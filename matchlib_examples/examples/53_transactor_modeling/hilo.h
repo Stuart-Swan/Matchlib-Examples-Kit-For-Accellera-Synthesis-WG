@@ -247,7 +247,7 @@ struct hilo_in_xactor : public sc_module {
         got_hi_byte = 1;
         get_lo_byte = 1;
       }
-      if (got_hi_byte && got_lo_byte) {
+      if (got_hi_byte && got_lo_byte && !got_word) {
         got_hi_byte = 0;
         got_lo_byte = 0;
         word = (hi_byte << 8) | lo_byte;
