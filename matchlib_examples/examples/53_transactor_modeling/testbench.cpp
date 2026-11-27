@@ -3,7 +3,15 @@
 #include "dut.h"
 #include <mc_scverify.h>
 #include <memory>
+#include <sstream>
 
+// This test's deadline, in simulated ns: if all expected results have not arrived and matched by then, the test
+// fails. It is a property of this test, not a latency requirement on the design: the recorded pre-HLS runs complete
+// by 102 ns. Override it with -DTB_DEADLINE_NS=<ns>; before reusing this testbench after HLS, check it against the
+// latency the implementation is permitted.
+#ifndef TB_DEADLINE_NS
+#define TB_DEADLINE_NS 1000
+#endif
 
 class Top : public sc_module
 {
@@ -22,6 +30,10 @@ public:
   hilo_out_xact<sc_uint<16>> SC_NAMED(in1_xact); // OUT xactor converts Connections to in1_hilo_chan
   hilo_out_xact<sc_uint<16>> SC_NAMED(in2_xact);
 #endif
+
+  static const int num_results = 16;  // results checked by resp()
+  int received = 0;                   // results received so far
+  bool results_ok = false;            // set only after all num_results results have matched
 
   SC_CTOR(Top)
     :   clk("clk", 1, SC_NS, 0.5,0,SC_NS,true) {
@@ -48,6 +60,8 @@ public:
     SC_THREAD(resp);
     sensitive << clk.posedge_event();
     async_reset_signal_is(rst_bar, false);
+
+    SC_THREAD(watchdog);
   }
 
 
@@ -95,21 +109,43 @@ public:
 #else
     hilo_reset_read(out1_hilo_chan);
 #endif
+    received = 0;
     wait();
 
-    int cnt=0;
-
-    while (1) {
+    // stim() sends i on both inputs, so result number i must be i + i. Each result is compared with the next
+    // expected value as it arrives, and the test stops with a failure at the first mismatch.
+    for (int i = 1; i <= num_results; i++) {
 #ifdef USE_THREAD
       auto o1 = out1_xact.chan.Pop();
 #else
       auto o1 = hilo_pop(out1_hilo_chan);
 #endif
+      received = i;
       CCS_LOG("See: " << o1);
-      if (++cnt > 15) {
+      unsigned expected = i + i;
+      if (o1 != expected) {
+        std::ostringstream msg;
+        msg << "Result " << i << ": expected " << expected << ", received " << o1 << ".";
+        SC_REPORT_ERROR("testbench", msg.str().c_str());
         sc_stop();
         wait();
       }
+    }
+    results_ok = true;
+    sc_stop();
+    wait();
+  }
+
+  // Fails the test if the expected results have not all arrived and matched by the test's deadline. A value check
+  // alone cannot detect a result that never arrives.
+  void watchdog() {
+    wait(TB_DEADLINE_NS, SC_NS);
+    if (!results_ok) {
+      std::ostringstream msg;
+      msg << "Timeout: " << received << " of " << num_results << " results by the test deadline of "
+          << TB_DEADLINE_NS << " ns.";
+      SC_REPORT_ERROR("testbench", msg.str().c_str());
+      sc_stop();
     }
   }
 
@@ -135,7 +171,7 @@ int sc_main(int argc, char **argv)
   logs.log_hierarchy(*top);
 
   sc_start();
-  if (sc_report_handler::get_count(SC_ERROR) > 0) {
+  if (sc_report_handler::get_count(SC_ERROR) > 0 || !top->results_ok) {
     std::cout << "Simulation FAILED" << std::endl;
     return -1;
   }
