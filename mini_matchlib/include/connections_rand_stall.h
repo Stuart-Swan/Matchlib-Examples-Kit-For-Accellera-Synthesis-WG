@@ -84,7 +84,10 @@ public:
 };
 
 
-class pacer_v2 : public rand_force_if
+class pacer_v2 
+#ifndef __SYNTHESIS__
+ : public rand_force_if
+#endif
 {
 protected:
   static const unsigned precision = 1000;
