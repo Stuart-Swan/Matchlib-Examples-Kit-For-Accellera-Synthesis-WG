@@ -29,6 +29,8 @@ Changed Features from old connections.h
 
 #pragma once
 
+// #define CONN_IN_OUT_SIG 1
+
 #if !defined(__SYNTHESIS__) && !defined(SC_INCLUDE_DYNAMIC_PROCESSES)
 #if !defined(NC_SYSTEMC) && !defined(XM_SYSTEMC)
 #warning "SC_INCLUDE_DYNAMIC_PROCESSES is being defined and reentrant <systemc> header included"
@@ -864,9 +866,9 @@ public:
 
   Combinational_base(sc_module_name nm) 
    : sc_channel(nm) 
-   , vld("vld")
    , dat("dat")
    , rdy("rdy")
+   , vld("vld")
   {
     Init();
   }
@@ -1068,16 +1070,29 @@ public:
   }
 
   void Init() {
+#ifdef CONN_IN_OUT_SIG
+    map_dat_to_chan[&dat] = this;
+#endif
   }
+
+#ifdef CONN_IN_OUT_SIG
+  static std::map<sc_signal<Message>*, Combinational_base<Message>*> map_dat_to_chan;
+#endif
 
   virtual void set_rand_force(std::shared_ptr<rand_force_if> r_if) {
     in_port.set_local_rand(r_if);
   }
 
-  sc_signal<bool> vld;
   sc_signal<Message> dat;
   sc_signal<bool> rdy;
+  sc_signal<bool> vld;
 };
+
+#ifdef CONN_IN_OUT_SIG
+template <typename Message>
+std::map<sc_signal<Message>*, Combinational_base<Message>*> 
+  Combinational_base<Message>::map_dat_to_chan;
+#endif
 
 #endif
 
@@ -1369,6 +1384,99 @@ public:
 template <typename Message, connections_port_t port_marshall_type = AUTO_PORT>
 class In ;
 
+
+#ifdef CONN_IN_OUT_SIG
+
+// port for interfacing to channel in Verilog TB
+
+template <typename Message>
+class In <Message, DIRECT_PORT>
+  : public sc_module
+{
+public:
+
+  Combinational<Message, DIRECT_PORT> chan{"chan"};
+
+  SC_HAS_PROCESS(In);
+
+  In(sc_module_name nm = sc_gen_unique_name("In")) : sc_module(nm)
+  {
+    chan.disable_spawn_out();
+
+    SC_METHOD(m_dat); sensitive << par_dat; dont_initialize();
+    SC_METHOD(m_vld); sensitive << par_vld;
+    SC_METHOD(m_rdy); sensitive << chan.rdy;
+
+    vld(chan.vld);
+    rdy(chan.rdy);
+    dat(chan.dat);
+  }
+
+  void end_of_elaboration() {
+    typedef Combinational_base<Message>  c_t;
+    typedef sc_signal<Message>* sig_t;
+    sig_t obj = dynamic_cast<sig_t>(par_dat.operator->());
+
+    if (!obj) {
+      std::cout << "failed to find op-> for: " << std::string(dat.name()) << "\n";
+      return;
+    }
+ 
+    c_t* c = c_t::map_dat_to_chan[obj];
+
+    if (c) {
+      c->disable_spawn_in();
+    }
+    else {
+      std::cout << "not a Comb chan: " << obj->name() << "\n";
+    }
+  }
+
+  Message Pop() { return chan.Pop(); }
+
+  bool PopNB(Message& m) { return chan.PopNB(m); }
+
+  bool PeekNB(Message& m) { return chan.PeekNB(m); }
+
+  void Reset() { chan.ResetRead(); }
+
+  void ResetPop() { Reset(); }
+
+  void m_dat() { chan.dat = par_dat; }
+  void m_vld() { chan.vld = par_vld; }
+  void m_rdy() { par_rdy = chan.rdy; }
+
+  sc_in<bool> vld{CONN_SYNTH_NAME(this->basename(), "vld")};
+  sc_out<bool> rdy{CONN_SYNTH_NAME(this->basename(), "rdy")};
+  sc_in<Message> dat{CONN_SYNTH_NAME(this->basename(), "dat")};
+
+  sc_in<bool> par_vld{CONN_SYNTH_NAME(this->basename(), "par_vld")};
+  sc_out<bool> par_rdy{CONN_SYNTH_NAME(this->basename(), "par_rdy")};
+  sc_in<Message> par_dat{CONN_SYNTH_NAME(this->basename(), "par_dat")};
+
+  void disable_spawn() { chan.disable_spawn_in(); }
+
+  template <typename C>
+  void operator()(C &rhs) {
+   par_vld(rhs.vld);
+   par_rdy(rhs.rdy);
+   par_dat(rhs.dat);
+  }
+
+  template <typename M>
+  void operator()(In<M> &rhs) {
+   par_vld(rhs.vld);
+   par_rdy(rhs.rdy);
+   par_dat(rhs.dat);
+   rhs.non_leaf_port = 1;
+  }
+
+  bool non_leaf_port{0};
+};
+
+
+#else
+
 template <typename Message>
 class In <Message, DIRECT_PORT>
   : public sc_port<In_if<Message>> 
@@ -1446,6 +1554,8 @@ public:
   sc_in<Message> dat{CONN_SYNTH_NAME(this->basename(), "dat")};
 };
 
+#endif
+
 template <typename Message>
 class In <Message, CATAPULT_VIEW>
   : public sc_port<In_if<Message>> 
@@ -1518,6 +1628,95 @@ public:
 
 template <typename Message, connections_port_t port_marshall_type = AUTO_PORT>
 class Out ;
+
+#ifdef CONN_IN_OUT_SIG
+
+// port for interfacing to channel in Verilog TB
+
+template <typename Message>
+class Out <Message, DIRECT_PORT>
+  : public sc_module
+{
+public:
+
+  Combinational<Message, DIRECT_PORT> chan{"chan"};
+
+  SC_HAS_PROCESS(Out);
+
+  Out(sc_module_name nm = sc_gen_unique_name("Out")) : sc_module(nm)
+  {
+    chan.disable_spawn_in();
+
+    SC_METHOD(m_dat); sensitive << chan.dat; dont_initialize();
+    SC_METHOD(m_vld); sensitive << chan.vld;
+    SC_METHOD(m_rdy); sensitive << par_rdy;
+
+    vld(chan.vld);
+    rdy(chan.rdy);
+    dat(chan.dat);
+  }
+
+  void end_of_elaboration() {
+    typedef Combinational_base<Message>  c_t;
+    typedef sc_signal<Message>* sig_t;
+    sig_t obj = dynamic_cast<sig_t>(par_dat.operator->());
+
+    if (!obj) {
+      std::cout << "failed to find op-> for: " << std::string(dat.name()) << "\n";
+      return;
+    }
+ 
+    c_t* c = c_t::map_dat_to_chan[obj];
+
+    if (c) {
+      c->disable_spawn_out();
+    }
+    else {
+      std::cout << "not a Comb chan: " << obj->name() << "\n";
+    }
+  }
+
+  void Push(const Message& m) { chan.Push(m); }
+
+  bool PushNB(const Message& m) { return chan.PushNB(m); }
+
+  void Reset() { chan.ResetWrite(); }
+
+  void ResetPush() { Reset(); }
+
+  void m_dat() { par_dat = chan.dat; }
+  void m_vld() { par_vld = chan.vld; }
+  void m_rdy() { chan.rdy = par_rdy; }
+
+  sc_out<bool> vld{CONN_SYNTH_NAME(this->basename(), "vld")};
+  sc_in<bool> rdy{CONN_SYNTH_NAME(this->basename(), "rdy")};
+  sc_out<Message> dat{CONN_SYNTH_NAME(this->basename(), "dat")};
+
+  sc_out<bool> par_vld{CONN_SYNTH_NAME(this->basename(), "par_vld")};
+  sc_in<bool> par_rdy{CONN_SYNTH_NAME(this->basename(), "par_rdy")};
+  sc_out<Message> par_dat{CONN_SYNTH_NAME(this->basename(), "par_dat")};
+
+  void disable_spawn() { chan.disable_spawn_out(); }
+
+  template <typename C>
+  void operator()(C &rhs) {
+   par_vld(rhs.vld);
+   par_rdy(rhs.rdy);
+   par_dat(rhs.dat);
+  }
+
+  template <typename M>
+  void operator()(In<M> &rhs) {
+   par_vld(rhs.vld);
+   par_rdy(rhs.rdy);
+   par_dat(rhs.dat);
+   rhs.non_leaf_port = 1;
+  }
+
+  bool non_leaf_port{0};
+};
+
+#else
 
 template <typename Message>
 class Out <Message, DIRECT_PORT>
@@ -1594,6 +1793,8 @@ public:
   sc_in<bool> rdy{CONN_SYNTH_NAME(this->basename(), "rdy")};
   sc_out<Message> dat{CONN_SYNTH_NAME(this->basename(), "dat")};
 };
+
+#endif
 
 template <typename Message>
 class Out <Message, CATAPULT_VIEW>
