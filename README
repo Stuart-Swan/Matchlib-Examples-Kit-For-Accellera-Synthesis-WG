@@ -160,9 +160,12 @@ https://research.nvidia.com/publication/2018-06_modular-digital-vlsi-flow-high-p
 Online discussion related to this kit can be viewed and created here:
 https://forums.accellera.org/forum/10-systemc-language/
 
-Matchlib is starting to be discussed within the Accellera Synthesis Working Group for possible
-standardization. If you are interested in participating in the discussion, see the information here:
-https://www.accellera.org/activities/working-groups
+The Accellera Synthesis Working Group is considering parts of Matchlib for standardization.
+The first Matchlib part that is proceeding towards standardization is the throughput-accurate message passing library,
+which now is incorporated into the Accellera public release here:
+https://github.com/accellera-official/systemc-hls
+If you are interested in participating in the discussion, see the information here:
+https://www.accellera.org/activities/working-groups/systemc-synthesis
 
 Accellera promo video on joining the Synthesis Working Group:
 https://vimeo.com/929513471
